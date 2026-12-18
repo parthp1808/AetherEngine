@@ -10,6 +10,12 @@ the public-API contract.
 
 ## [Unreleased]
 
+### Added
+
+- **`aetherctl play --audio-index N --lossless-bridge`** loads a chosen audio track and the FLAC bridge, as a host
+  that remembers a track and sets `audioBridgeMode = .lossless` does, so a routing change can be checked on the
+  track a viewer actually plays. See [docs/cli.md](docs/cli.md).
+
 ### Fixed
 
 - **E-AC-3 with fewer than six blocks per frame bridges instead of stream-copying.** Apple's decoder starts such a

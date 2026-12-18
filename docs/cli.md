@@ -685,6 +685,8 @@ Other lines `play` prints:
 | `--vod-starts-promptly` | `LoadOptions.vodStartsPromptly`. Logs `VOD prompt start: ending the stall-avoidance wait` each time it acts. | off |
 | `--tail-prefetch-kb N` | `LoadOptions.sourceTailPrefetchBytes`, in KiB. | engine default |
 | `--bound-resumed-head` | `LoadOptions.boundsResumedHeadFetch`. Pair with `--start-position`. | off |
+| `--audio-index` | The source stream index of the audio track to load (`load(url:audioSourceStreamIndex:)`), as a host that remembers a track picks it. | the engine's pick |
+| `--lossless-bridge` | `LoadOptions.audioBridgeMode = .lossless`: a bridged track becomes FLAC instead of E-AC-3. | off |
 | `--max-concurrent-requests N` | `LoadOptions.maxConcurrentSourceRequests` (#377). See [Shared flags](#shared-flags). | engine default |
 
 **Corrections and reloads**
