@@ -226,6 +226,18 @@ final class NativeAVPlayerHost {
     /// at .paused, which every pause-guarded recovery layer misreads as user intent; the engine
     /// subscribes and escalates into the stage-2 item reload with the pause guard bypassed.
     @Published private(set) var endFailureCount: Int = 0
+    /// The error of the last death counted in `endFailureCount`, read by the engine's revive sink so a
+    /// decoder refusal skips the reloads that cannot help it (`isDecoderRefusal`).
+    private(set) var lastEndFailureError: NSError?
+
+    /// AVPlayer refusing to decode the media it was given (AVFoundationErrorDomain -11855 'Cannot
+    /// Decode'). Measured on E-AC-3 whose start frame Apple's decoder rejects: each of the three #93
+    /// reloads of the same bytes died again 0.1 s after it began, so the revive ladder only added its
+    /// three confirm windows (about 9.5 s) before the AE#561 software rebuild played it.
+    nonisolated static func isDecoderRefusal(_ error: NSError?) -> Bool {
+        guard let error else { return false }
+        return error.domain == AVFoundationErrorDomain && error.code == -11855
+    }
     /// End of the last seekable time range (seconds); tracks the live edge for EVENT playlists.
     /// KVO mirror of `seekableTimeRanges`, NOT a live read: the getter is a sync XPC round-trip
     /// to mediaserverd, and clock-tick sinks plus the 1 Hz paused-live timer read this at a
@@ -1432,6 +1444,7 @@ final class NativeAVPlayerHost {
         if route == .reviveEndFailure {
             // #93 round 3: loopback path. Count the death for the engine's revive escalation. It
             // leaves the deferred `.failed` confirmation alone, as it always did.
+            lastEndFailureError = error
             endFailureCount += 1
             return
         }
@@ -1542,6 +1555,7 @@ final class NativeAVPlayerHost {
                 EngineLog.emit(
                     "[NativeAVPlayerHost] #\(self.sessionID) startup end failure reached a frame but no "
                     + "motion; counting it for the item revive", category: .engine)
+                self.lastEndFailureError = error
                 self.endFailureCount += 1
                 return
             }

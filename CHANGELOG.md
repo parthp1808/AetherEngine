@@ -18,6 +18,10 @@ the public-API contract.
   macOS 27, the iOS 27 and the tvOS 27 simulators). The item then died through three #93 revives before the AE#561
   rebuild played it, about 13 s. The block count is read off the first syncframe, since Matroska leaves
   `frame_size` unset; E-AC-3 JOC keeps stream copy. See [docs/formats.md](docs/formats.md#audio).
+- **A loopback item death reported as `-11855` "Cannot Decode" goes straight to the AE#561 software rebuild.** It
+  used to wait out the 3 s confirm window and three #93 revives, each reloading the same bytes the decoder refused
+  again 0.1 s later, which put about 9.5 s in front of a picture. Other item deaths keep the revive. See
+  [docs/architecture-native.md](docs/architecture-native.md).
 
 ## [7.84.0] - 2026-12-18
 
