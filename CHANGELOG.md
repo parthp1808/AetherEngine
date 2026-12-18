@@ -10,7 +10,12 @@ the public-API contract.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **A loopback item death reported as `-11855` "Cannot Decode" goes straight to the AE#561 software rebuild.** It
+  used to wait out the 3 s confirm window and three #93 revives, each reloading the same bytes the decoder refused
+  again 0.1 s later, which put about 9.5 s in front of a picture. Other item deaths keep the revive. See
+  [docs/architecture-native.md](docs/architecture-native.md).
 
 ## [7.84.0] - 2026-12-18
 

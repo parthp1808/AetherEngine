@@ -731,6 +731,7 @@ The fixture generator `Scripts/nal-overrun-fixture.py` forges the shape into any
 - The session is rebuilt at its playhead with `preferredDecodePath = .software`, which decodes with libavcodec (one skipped frame rather than a dead session) and reads the demuxer directly instead of the loopback HLS.
 - Once per session, and only for a verdict on the MEDIA. A URL-loading failure is a verdict on the SOURCE, which both paths read through the same reader.
 - Whether the software path can serve the source at all is the existing #461 `decodePathRefusal`, so a source it cannot serve costs a refusal and the original failure, not a second dead session.
+- A death AVPlayer reports as `AVFoundationErrorDomain -11855` "Cannot Decode" takes this rung at once, without the 3 s confirm window or the three #93 revives. Those reload the same bytes, which the decoder refuses the same way: measured on E-AC-3 whose start frame Apple's decoder rejects, each reload died again 0.1 s after it began, and the ladder only added about 9.5 s before the rebuild played it.
 
 ## Native route variants
 

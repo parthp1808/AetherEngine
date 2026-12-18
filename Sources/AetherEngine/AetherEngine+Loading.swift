@@ -2146,18 +2146,28 @@ extension AetherEngine {
             .sink { [weak self, weak host] count in
                 guard let self, let host else { return }
                 let clockAtFailure = host.renderedTime
+                // A decoder refusal answers every reload of the same bytes the same way, so it goes
+                // straight to the software rung: no confirm window, no revive attempts.
+                let decoderRefused = NativeAVPlayerHost.isDecoderRefusal(host.lastEndFailureError)
                 self.itemDeathConfirmTask?.cancel()
                 self.itemDeathConfirmTask = Task { @MainActor [weak self, weak host] in
-                    try? await Task.sleep(
-                        nanoseconds: UInt64(Self.itemDeathConfirmSeconds * 1_000_000_000))
+                    if !decoderRefused {
+                        try? await Task.sleep(
+                            nanoseconds: UInt64(Self.itemDeathConfirmSeconds * 1_000_000_000))
+                    }
                     guard !Task.isCancelled, let self, let host,
                           host.endFailureCount == count else { return }
-                    guard NativeAVPlayerHost.shouldSurfaceDeferredFailure(
+                    guard decoderRefused || NativeAVPlayerHost.shouldSurfaceDeferredFailure(
                         isPlaying: host.timeControlStatus == .playing,
                         clockAtFailure: clockAtFailure,
                         clockNow: host.renderedTime) else { return }
                     let position = host.renderedTime
-                    guard self.itemDeathReviveGate.admit(position: position) else {
+                    if decoderRefused {
+                        EngineLog.emit(
+                            "[AetherEngine] item death at \(String(format: "%.2f", position))s is a decoder "
+                            + "refusal (-11855 'Cannot Decode'); skipping the #93 reloads", category: .engine)
+                    }
+                    guard !decoderRefused, self.itemDeathReviveGate.admit(position: position) else {
                         EngineLog.emit(
                             "[AetherEngine] #93 item death (failedToPlayToEndTime) at "
                             + "\(String(format: "%.2f", position))s; revive budget exhausted",
