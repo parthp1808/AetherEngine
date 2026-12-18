@@ -2882,6 +2882,8 @@ public final class HLSVideoEngine: @unchecked Sendable {
             applyLiveEmptyAACDefaultIfNeeded(audioDem, streamIndex: audioStreamIndex)
             resolveUnlabelledTrueHDAtmos(
                 audioStream: audioStream, audioDemuxer: audioDem, streamIndex: audioStreamIndex)
+            resolveEAC3FrameSize(
+                audioStream: audioStream, audioDemuxer: audioDem, streamIndex: audioStreamIndex)
             let compat = AudioCodecCompat.from(codecID)
             // HE-AAC needs bridging only when there is no ASC (live ADTS/MPEG-TS): synthesized ASC
             // would declare LC at the SBR output rate, decoded as garbage by AudioToolbox (-11821).
@@ -2923,6 +2925,15 @@ public final class HLSVideoEngine: @unchecked Sendable {
                 EngineLog.emit(
                     "[HLSVideoEngine] audio: AAC config declares channelConfiguration=0 (layout in a PCE), "
                     + "which CoreMedia refuses; bridging \(acpForHE.ch_layout.nb_channels) ch instead of stream-copy",
+                    category: .session
+                )
+            } else if compat == .eac3,
+                      Self.eac3ShortFramesRequireBridge(profile: acpForHE.profile, frameSize: acpForHE.frame_size) {
+                bridgePreferred = true
+                EngineLog.emit(
+                    "[HLSVideoEngine] audio: E-AC-3 frames of \(acpForHE.frame_size) samples (fewer than six "
+                    + "blocks), which Apple's decoder starts only on some frames (-11855 on a resume); "
+                    + "decoding through the bridge instead of stream-copy",
                     category: .session
                 )
             } else if compat.requiresBridge || isHEAAC {
