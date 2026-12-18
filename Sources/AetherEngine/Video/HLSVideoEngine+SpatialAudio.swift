@@ -165,6 +165,49 @@ extension HLSVideoEngine {
         EngineLog.emit("[HLSVideoEngine] \(peek.summary)", category: .session)
     }
 
+    /// E-AC-3 arrives with `frame_size` 0 from Matroska, so how many blocks its frames carry is read off
+    /// the first syncframe and written to `frame_size`, where `eac3ShortFramesRequireBridge` reads it.
+    /// Same peek as the TrueHD verdict above, from the producer's start, without consuming packets.
+    func resolveEAC3FrameSize(
+        audioStream: UnsafeMutablePointer<AVStream>,
+        audioDemuxer: Demuxer,
+        streamIndex: Int32
+    ) {
+        let par = audioStream.pointee.codecpar.pointee
+        guard par.codec_id == AV_CODEC_ID_EAC3, par.profile != 30, par.frame_size <= 0, !isLiveSession else { return }
+        if audioDemuxer === demuxer {
+            seekToInitialProducerStart(audioDemuxer)
+            demuxerAtInitialProducerStart = true
+        }
+        var samples: Int32?
+        var heldBytes = 0
+        try? audioDemuxer.peekPackets(maxPackets: Self.trueHDVerdictPacketBudget) { packet in
+            heldBytes += Int(max(packet.pointee.size, 0))
+            if heldBytes > Self.trueHDVerdictByteBudget { return true }
+            guard packet.pointee.stream_index == streamIndex,
+                  let data = packet.pointee.data, packet.pointee.size > 0 else { return false }
+            samples = Self.eac3SamplesPerFrame(UnsafeRawBufferPointer(start: data, count: Int(packet.pointee.size)))
+            return true
+        }
+        guard let samples else { return }
+        audioStream.pointee.codecpar.pointee.frame_size = samples
+        EngineLog.emit("[HLSVideoEngine] E-AC-3 syncframe carries \(samples / 256) blocks (\(samples) samples)",
+                       category: .session)
+    }
+
+    /// Samples in an E-AC-3 syncframe (ETSI TS 102 366 E.1.2): 256 per block, numblkscod 0-3 meaning 1, 2,
+    /// 3 or 6 blocks, and always 6 when fscod is 3 (the reduced sample rates). Nil when the bytes do not
+    /// start an E-AC-3 syncframe (bsid 11-16).
+    static func eac3SamplesPerFrame(_ bytes: UnsafeRawBufferPointer) -> Int32? {
+        guard bytes.count >= 6, bytes[0] == 0x0B, bytes[1] == 0x77 else { return nil }
+        let bsid = bytes[5] >> 3
+        guard (11...16).contains(bsid) else { return nil }
+        let fscod = bytes[4] >> 6
+        let numblkscod = (bytes[4] >> 4) & 0x3
+        let blocks: Int32 = fscod == 3 ? 6 : [1, 2, 3, 6][Int(numblkscod)]
+        return blocks * 256
+    }
+
     /// Whether a track is the one `trueHDMajorSyncVerdict` exists for: TrueHD whose profile the probe
     /// left unknown, in a session that wants object rendering from a build that renders TrueHD Atmos.
     static func needsTrueHDMajorSyncVerdict(

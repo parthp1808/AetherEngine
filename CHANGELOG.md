@@ -10,7 +10,14 @@ the public-API contract.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **E-AC-3 with fewer than six blocks per frame bridges instead of stream-copying.** Apple's decoder starts such a
+  track only on some of its frames, so a resume decided by where it landed whether AVPlayer failed the item with
+  `-11855` "Cannot Decode" (measured on a 5.1 1280 kbps track of 3-block frames: 9 of 13 start frames refused on
+  macOS 27, the iOS 27 and the tvOS 27 simulators). The item then died through three #93 revives before the AE#561
+  rebuild played it, about 13 s. The block count is read off the first syncframe, since Matroska leaves
+  `frame_size` unset; E-AC-3 JOC keeps stream copy. See [docs/formats.md](docs/formats.md#audio).
 
 ## [7.84.0] - 2026-12-18
 

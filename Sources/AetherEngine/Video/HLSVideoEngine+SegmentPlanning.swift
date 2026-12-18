@@ -994,6 +994,19 @@ extension HLSVideoEngine {
             || frameSize == 2048   // SBR doubles the LC frame to 2048 samples
     }
 
+    /// E-AC-3 whose syncframes carry fewer than six audio blocks (numblkscod 0-2: 1, 2 or 3 blocks, so
+    /// 256, 512 or 768 samples a frame instead of 1536). Apple's E-AC-3 decoder starts such a stream only on
+    /// some of its frames: a 5.1 1280 kbps track of 3-block frames, cut on consecutive frames 0-12, played
+    /// from frames 1, 2, 7 and 8 and failed the other nine with AVFoundationErrorDomain -11855 'Cannot
+    /// Decode' (underlying '!dat'), identically on macOS 27, the iOS 27 and the tvOS 27 simulators. A
+    /// libavcodec-made 6-block stream played from every frame. So a resume decides by where it lands
+    /// whether the item dies, and the bridge decodes the track instead. JOC (profile 30) stays on
+    /// stream copy: it carries Atmos objects a PCM intermediate would lose. frameSize 0 (not probed)
+    /// keeps stream copy, as before.
+    static func eac3ShortFramesRequireBridge(profile: Int32, frameSize: Int32) -> Bool {
+        profile != 30 && frameSize > 0 && frameSize < 1536
+    }
+
     /// AE#187 defense-in-depth: strip a zero-sample `sdtp` box from the video track's `stbl` in the captured init.
     ///
     /// Our init is a fragmented `empty_moov` init: the `moov` describes no samples (they live in each
