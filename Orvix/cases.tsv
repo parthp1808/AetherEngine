@@ -1,0 +1,9 @@
+# name	file	start	audio	expect	budget	revive
+h264-aac-start	synthetic/h264-aac.mp4	0	-	copy	2	no
+h264-aac-resume	synthetic/h264-aac.mp4	11.3	-	copy	2	no
+hevc10-pq-eac3-resume	synthetic/hevc10-pq-eac3-51.mkv	9.7	-	copy	2	no
+hevc-ac3-resume	synthetic/hevc-ac3-51.mkv	12.1	-	copy	2	no
+flac-51-resume	synthetic/flac-51.mkv	8.4	-	any	2	no
+truehd-bridge-resume	synthetic/truehd-51.mkv	10.2	-	bridge	3	no
+mpegts-mp2-bridge	synthetic/h264-mp2.ts	5.5	-	bridge	3	no
+opus-resume	synthetic/opus.mkv	6.6	-	any	3	no
