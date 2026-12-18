@@ -1176,6 +1176,8 @@ if first == "play" {
     PlayStartOverrides.sourceTailPrefetchBytes = takeIntFlag("--tail-prefetch-kb", in: 0...1_048_576, from: &rest)
         .map { $0 << 10 }
     PlayStartOverrides.boundsResumedHeadFetch = takeFlag("--bound-resumed-head", from: &rest)
+    PlayStartOverrides.audioSourceStreamIndex = takeIntFlag("--audio-index", from: &rest).map { Int32($0) }
+    PlayStartOverrides.losslessBridge = takeFlag("--lossless-bridge", from: &rest)
     // #731: TrueHD Atmos or DTS:X rendered into a bed as APAC; the 1 Hz line then reports its objects.
     let playObjectAudio = objectAudioRendering(
         takeStringFlag("--atmos-bed", from: &rest), format: takeStringFlag("--bed-format", from: &rest))

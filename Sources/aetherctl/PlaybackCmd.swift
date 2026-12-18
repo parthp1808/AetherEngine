@@ -904,7 +904,8 @@ private func playSmokeTest(url: URL, seconds: Double, live: Bool, forceSoftware:
                                                           formatHint: "mpegts"),
                                           options: options)
         } else {
-            probe = try await engine.load(url: url, startPosition: startPosition, options: options)
+            probe = try await engine.load(url: url, startPosition: startPosition, options: options,
+                                          audioSourceStreamIndex: PlayStartOverrides.audioSourceStreamIndex)
         }
         // Mirror AetherPlayer's Open URL flow: a probe-flagged live source is reloaded
         // back-to-back on the live path (same engine instance, stopInternal in between).
@@ -2188,8 +2189,12 @@ enum PlayStartOverrides {
     nonisolated(unsafe) static var vodStartsPromptly = false
     nonisolated(unsafe) static var sourceTailPrefetchBytes: Int?
     nonisolated(unsafe) static var boundsResumedHeadFetch = false
+    /// Orvix harness: the audio track a host picks at load, and the FLAC bridge Orvix configures.
+    nonisolated(unsafe) static var audioSourceStreamIndex: Int32?
+    nonisolated(unsafe) static var losslessBridge = false
 
     static func apply(to options: inout LoadOptions) {
+        if losslessBridge { options.audioBridgeMode = .lossless }
         options.vodSegmentDuration = vodSegmentDuration
         options.vodStartsPromptly = vodStartsPromptly
         options.sourceTailPrefetchBytes = sourceTailPrefetchBytes
