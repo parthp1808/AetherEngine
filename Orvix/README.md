@@ -19,17 +19,16 @@ fix, drop its branch from the merge list.
 
 ## Taking a new upstream release
 
+Merge the release tag; nothing is rebased and no branch needs a force push (7.86.0 was taken this way, 2026-12-25).
+
 ```bash
 git fetch upstream --tags
-# Rebase each fix branch onto the new tag (resolve CHANGELOG conflicts by keeping both entries).
-for b in fix/eac3-short-frame-bridge fix/decoder-refusal-skips-revive feat/aetherctl-audio-index-lossless; do
-  git rebase --onto <new-tag> <old-tag> "$b"
-done
-# Rebuild orvix/main: new tag, merge every branch, then restore Orvix/ from the old orvix/main.
-git checkout -B orvix/main <new-tag>
-for b in ...; do git merge --no-ff "$b"; done
-git checkout <old-orvix-main> -- Orvix && git commit -m "chore(orvix): regression harness"
+git checkout orvix/main
+git merge --no-ff <new-tag>   # conflicts: keep both sides, unless upstream now ships our fix (then take theirs)
 ```
+
+The fix branches stay on the release they were written for. Rebase one onto the newest tag when its PR is opened
+(`git rebase --onto <new-tag> <old-tag> <branch>`).
 
 Then run both checks below before moving Orvix's pin.
 

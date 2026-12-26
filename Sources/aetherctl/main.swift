@@ -67,7 +67,7 @@ func printUsage() {
 
     Usage:
       aetherctl probe [--title N | --playlist NAME] [--untagged-color hdr10|hlg] [--detect-hdr10plus] [--detect-hdr-vivid] [--detect-dv-el] [--detect-atmos] <url>
-      aetherctl serve [--no-dv] [--force-dv] [--dv-base-layer] [--untagged-color hdr10|hlg] [--start-position S] [--iframes] [--atmos-bed 7.1.4 [--bed-format apac|lpcm|auto]] [--audio-index N] [--stereo auto|mono|sbs|ou] [--picture-area x,y,w,h] <url>
+      aetherctl serve [--no-dv] [--force-dv] [--dv-base-layer] [--untagged-color hdr10|hlg] [--start-position S] [--iframes] [--atmos-bed 7.1.4 [--bed-format apac|lpcm|auto]] [--audio-index N] [--stereo auto|mono|sbs|ou] [--picture-area x,y,w,h | --detect-picture-area [--picture-area-budget S]] <url>
       aetherctl validate [--no-dv] [--force-dv] [--dv-base-layer] <url>
       aetherctl swdecode [--frames N] <url>
       aetherctl bench [--iterations N] [--json out.json] [--baseline base.json] [--tolerance PCT]
@@ -236,6 +236,9 @@ func printUsage() {
                      Warm N bytes instead. Measure this against a REAL
                      origin: on loopback the round trip it removes costs
                      nothing, which is the trap #281 was built out of.
+      --prewarm-start
+                     Also warm the bytes at --start-position, the way a
+                     host warms a film the viewer will resume.
 
     Flags (serve / seektest):
       --throttle-kbps N
@@ -1028,7 +1031,19 @@ if first == "play" {
     let playFelOutput = takeFlag("--fel-output", from: &rest)
     // #846: `LoadOptions.upscalesLowResolutionVideo`, off by default as in the engine.
     // AE#1039: `LoadOptions.upscaleScaler = .lineArt`; implies --upscale.
-    let playLineArt = takeFlag("--line-art", from: &rest)
+    // AE#1317: `LoadOptions.lineArt` as `MODE[,SIZE]` (restore, restoreSoft, denoise, upscaleOnly; small,
+    // medium, large); implies --line-art.
+    var playLineArtSettings = LineArtSettings()
+    let lineArtSpec = takeStringFlag("--line-art-preset", from: &rest)
+    if let spec = lineArtSpec {
+        guard let settings = LineArtSettings(aetherctlSpec: spec) else {
+            print("ERROR: --line-art-preset takes restore, restoreSoft, denoise or upscaleOnly, then optionally "
+                  + ",small, ,medium or ,large; got '\(spec)'")
+            exit(64)
+        }
+        playLineArtSettings = settings
+    }
+    let playLineArt = takeFlag("--line-art", from: &rest) || lineArtSpec != nil
     let playUpscale = takeFlag("--upscale", from: &rest) || playLineArt
     // `LoadOptions.upscalesFullHDVideo`: Lanczos for 1080p sources, off by default as in the engine.
     let playUpscaleFullHD = takeFlag("--upscale-fullhd", from: &rest)
@@ -1178,6 +1193,11 @@ if first == "play" {
     PlayStartOverrides.boundsResumedHeadFetch = takeFlag("--bound-resumed-head", from: &rest)
     PlayStartOverrides.audioSourceStreamIndex = takeIntFlag("--audio-index", from: &rest).map { Int32($0) }
     PlayStartOverrides.losslessBridge = takeFlag("--lossless-bridge", from: &rest)
+    // LoadOptions.sharesSourceBytes: every reader shares the session's fetched bytes. The tick's
+    // bytes= field and the end summary count what each reader fetched and read from the store.
+    PlayStartOverrides.sharesSourceBytes = takeFlag("--shares-source-bytes", from: &rest)
+    PlayStartOverrides.sourceByteStoreMemoryBytes = takeIntFlag("--source-store-mb", in: 4...4096, from: &rest)
+        .map { $0 << 20 }
     // #731: TrueHD Atmos or DTS:X rendered into a bed as APAC; the 1 Hz line then reports its objects.
     let playObjectAudio = objectAudioRendering(
         takeStringFlag("--atmos-bed", from: &rest), format: takeStringFlag("--bed-format", from: &rest))
@@ -1424,6 +1444,7 @@ if first == "play" {
     // with, which is the trap #281 was built out of.
     let prewarmRequested = takeFlag("--prewarm", from: &rest)
     let prewarmBytes = takeIntFlag("--prewarm-bytes", from: &rest)
+    let prewarmStart = takeFlag("--prewarm-start", from: &rest)
     rejectStrayFlags(rest, subcommand: "play")
     if let playThrottleKbps {
         AetherEngine.setSourceThrottleKbpsForTesting(playThrottleKbps)
@@ -1448,7 +1469,7 @@ if first == "play" {
         EngineNetwork.proxyConfigurations = [configuration]
         print("[aetherctl] AE#1196: every engine request goes through the SOCKS5 proxy at \(socks5Proxy)")
     }
-    if prewarmRequested || prewarmBytes != nil {
+    if prewarmRequested || prewarmBytes != nil || prewarmStart {
         let target = parseSourceURL(urlArg)
         let budget = prewarmBytes ?? AetherEngine.defaultPrewarmByteBudget
         let started = Date()
@@ -1458,13 +1479,16 @@ if first == "play" {
         // and the warm never starts. That deadlock is why this flag measured nothing (#551).
         Task.detached {
             let report = await AetherEngine.prewarm(url: target, httpHeaders: playHeaders,
-                                                    byteBudget: budget)
+                                                    byteBudget: budget,
+                                                    startPosition: prewarmStart ? playStartPosition : nil,
+                                                    vodSegmentDuration: PlayStartOverrides.vodSegmentDuration)
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             if let declined = report.declined {
                 print("[aetherctl] prewarm declined after \(ms)ms: \(declined)")
             } else {
                 print("[aetherctl] prewarm retained \(report.retainedBytes)B of "
-                      + "\(report.contentLength.map(String.init) ?? "?")B in \(ms)ms")
+                      + "\(report.contentLength.map(String.init) ?? "?")B in \(ms)ms"
+                      + (prewarmStart ? ", \(report.startPositionBytes)B of it at the start position" : ""))
             }
             done.signal()
         }
@@ -1504,6 +1528,7 @@ if first == "play" {
                  upscaleScaler: playLineArt ? .lineArt : .automatic,
                  upscalesFullHDVideo: playUpscaleFullHD,
                  ewaLanczos: playEWALanczos,
+                 lineArt: playLineArtSettings,
                  videoProcessing: playVideoProcessing,
                  attachSurface: playAttachSurface,
                  record: playRecord,
@@ -1574,6 +1599,9 @@ if ["probe", "serve", "validate", "swdecode", "extract", "audio", "customio"].co
         }
         return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
     }
+    // AE#1260: `--detect-picture-area` surveys the source first, like LoadOptions.declaresDetectedPictureArea.
+    let serveDetectsPictureArea = takeFlag("--detect-picture-area", from: &rest)
+    let servePictureAreaBudget = takeDoubleFlag("--picture-area-budget", from: &rest) ?? 3
     let audioOnlyFlag = takeFlag("--audio-only", from: &rest)
     // AE#445: the custom-source live shape had no harness at all, so a retention question about it
     // could only be reasoned about. These four flags are the reporter's reader in parameters.
@@ -1681,7 +1709,8 @@ if ["probe", "serve", "validate", "swdecode", "extract", "audio", "customio"].co
                  objectAudioRendering: serveObjectAudioRendering,
                  // `--audio-index` (parsed once above, shared with customio): serve that source stream.
                  audioStreamIndex: customAudioIndex, stereo: serveStereo, untaggedColor: untaggedColor,
-                 pictureArea: servePictureArea)
+                 pictureArea: servePictureArea ?? (serveDetectsPictureArea
+                     ? surveyPictureArea(url: url, budgetSeconds: servePictureAreaBudget) : nil))
     case "validate":
         exit(runValidate(url: url, dvModeAvailable: dvModeAvailable, forceDVWithoutDisplay: forceDV,
                          dolbyVisionHandling: dvHandling))
